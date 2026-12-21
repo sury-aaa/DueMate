@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="440" viewBox="0 0 1120 440" role="img" aria-label="Illustration of the DueMate countdown widget and Android assignment list using fictional tasks">
+<defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="#d7f5e9"/><stop offset="1" stop-color="#b3c5e4"/></linearGradient><linearGradient id="card"><stop stop-color="#101627"/><stop offset="1" stop-color="#29375b"/></linearGradient></defs>
+<rect width="1120" height="440" rx="32" fill="url(#sky)"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#102f38">
+<text x="72" y="85" font-weight="700" font-size="48" letter-spacing="-2">DueMate</text>
+<text x="74" y="123" font-size="21">Your next deadline, at a glance.</text>
+<rect x="66" y="160" width="526" height="220" rx="42" fill="url(#card)"/>
+<g fill="#75f3d1"><text x="100" y="204" font-size="15" font-weight="600" letter-spacing="2">●  NEXT DEADLINE</text>
+<text x="97" y="279" font-size="72" font-weight="600" letter-spacing="-3">5:32:14</text>
+<circle cx="480" cy="270" r="67" stroke="#42516c" stroke-width="9" fill="#1e2946"/>
+<circle cx="480" cy="270" r="67" stroke="#75f3d1" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="324 421" transform="rotate(-90 480 270)"/>
+<text x="480" y="260" font-weight="600" font-size="18" letter-spacing="2" text-anchor="middle">APR</text></g>
+<g fill="white"><text x="480" y="306" font-size="48" text-anchor="middle">12</text><text x="100" y="321" font-weight="600" font-size="26">Design project</text>
+<text x="100" y="352" font-size="19" fill="#c8d3eb">Today  ·  4:30 PM</text></g>
+<rect x="661" y="37" width="385" height="480" rx="45" fill="#f3f7f5" stroke="#102f38" stroke-width="9"/>
+<rect x="821" y="50" width="65" height="7" rx="4" fill="#102f38"/>
+<text x="694" y="112" font-size="33" font-weight="700">DueMate</text>
+<text x="695" y="140" font-size="15" fill="#50686c">Synced · Apr 12, 10:57</text>
+<rect x="693" y="162" width="126" height="39" rx="15" fill="#096954"/><text x="714" y="187" font-weight="600" fill="white">Upcoming</text>
+<text x="862" y="187">Late</text><text x="952" y="187">Done</text>
+<rect x="692" y="217" width="323" height="128" rx="18" fill="white"/><text x="711" y="244" font-weight="600" fill="#096954">In 5h 33m</text><text x="711" y="277" font-size="22" font-weight="600">Design project</text><text x="711" y="303" fill="#50686c">Visual studies</text><text x="711" y="326" fill="#50686c">Apr 12 · 16:30</text>
+<rect x="692" y="355" width="323" height="127" rx="18" fill="white"/><text x="711" y="384" font-weight="600" fill="#096954">In 1d 2h</text><text x="711" y="416" font-size="22" font-weight="600">Field notes</text>
+</g></svg>
