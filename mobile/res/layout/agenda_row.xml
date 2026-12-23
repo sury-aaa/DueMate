@@ -1,0 +1,30 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/entry"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:paddingVertical="9dp" android:paddingEnd="3dp">
+    <LinearLayout android:id="@+id/tile" android:layout_width="43dp" android:layout_height="46dp"
+        android:background="@drawable/date_tile" android:gravity="center" android:orientation="vertical"
+        android:layout_marginEnd="11dp">
+        <TextView android:id="@+id/month" android:layout_width="match_parent" android:layout_height="13dp"
+            android:gravity="center" android:includeFontPadding="false" android:letterSpacing="0.10"
+            android:fontFamily="sans-serif-medium" android:textColor="#174044" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="10sp"/>
+        <TextView android:id="@+id/day" android:layout_width="match_parent" android:layout_height="23dp"
+            android:gravity="center" android:includeFontPadding="false" android:letterSpacing="-0.04"
+            android:fontFamily="sans-serif-medium" android:textColor="#08272B" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="21sp"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="15sp" android:fontFamily="sans-serif-medium" android:textColor="#FAFFFE"
+            android:letterSpacing="-0.015" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"/>
+        <TextView android:id="@+id/stamp" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:textSize="12sp" android:includeFontPadding="false"
+            android:singleLine="true" android:ellipsize="end" android:textColor="#B2D5D1"/>
+        <TextView android:id="@+id/time_left" android:layout_width="match_parent"
+            android:layout_height="20dp" android:layout_marginTop="2dp" android:gravity="center_vertical"
+            android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum"
+            android:textColor="#91F2D1" android:maxLines="1" android:includeFontPadding="false"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="14sp"/>
+    </LinearLayout>
+</LinearLayout>

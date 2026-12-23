@@ -13,7 +13,9 @@ Please use [private vulnerability reporting](https://github.com/sury-aaa/DueMate
 
 ## Transfer boundaries
 
-USB is the default. Optional Wi-Fi mode uses HTTP on TCP 43821 to transport an AES-256-GCM encrypted snapshot. A private Windows network classification is checked at launch. Other reachable clients can download ciphertext and observe traffic size and timing. The phone checks authentication before accepting the data and rejects older timestamps. This is a personal-device workflow. There is no server certificate, individual device revocation or managed key recovery. Never forward this port or use sharing on a public network.
+USB is the default. Optional Wi-Fi mode uses HTTP on TCP 43821 to transport an AES-256-GCM encrypted snapshot. Windows must classify the network as Private unless you explicitly select the current profile by name. Names can be duplicated. The server periodically rechecks the profile. Other reachable clients can download ciphertext and observe traffic size and timing. The phone checks authentication before accepting the data and rejects older timestamps. This is a personal-device workflow. There is no server certificate, individual device revocation or managed key recovery. Never forward this port or use sharing on a public network.
+
+With --relay, Windows sends compressed, encrypted snapshots to ntfy.sh over HTTPS. The phone derives the topic from the pairing key and polls it, including on mobile data. Upgrading a legacy phone pairing can enable polling before the laptop enables uploads. The relay sees connection metadata, topic names, timing and message sizes. Anyone with a topic name can read ciphertext or disrupt delivery. Messages can remain cached after sharing stops. To disable relay use, pair without --relay on Windows and import the updated pairing file on Android.
 
 ## If a device or key is lost
 

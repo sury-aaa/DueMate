@@ -19,7 +19,7 @@ public class Home extends Activity {
     LinearLayout body;
     ScrollView scroll;
     String status="";
-    boolean busy;
+    boolean busy, checking, settings;
     int tab;
     int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable shape(int color){
@@ -31,10 +31,10 @@ public class Home extends Activity {
         v.setPadding(0,dp(4),0,dp(4)); parent.addView(v); return v;
     }
     void button(LinearLayout parent,String text,boolean primary,Runnable action){
-        Button b=new Button(this); b.setAllCaps(false); b.setText(text); b.setTextSize(14);
+        Button b=new Button(this); b.setAllCaps(false); b.setText(text); b.setTextSize(13); b.setPadding(dp(3),0,dp(3),0); b.setMinWidth(0);
         b.setTextColor(primary?Color.WHITE:INK); b.setBackground(shape(primary?GREEN:0xffdeede8));
-        b.setOnClickListener(v->action.run());
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);
+        b.setMinimumHeight(dp(48)); b.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
         lp.setMargins(dp(2),dp(4),dp(2),dp(4)); parent.addView(b,lp);
     }
     LinearLayout row(){
@@ -49,29 +49,91 @@ public class Home extends Activity {
         body=new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18),dp(18),dp(18),dp(32)); scroll.addView(body); setContentView(scroll);
     }
+    final Handler timer=new Handler(Looper.getMainLooper());
+    final Runnable check=new Runnable(){
+        public void run(){
+            if(Store.wifi(Home.this) && !busy && !checking && Store.remaining(Home.this)==0){
+                checking=true;
+                render();
+                IO.execute(()->{
+                    boolean success;
+                    try { Store.automatic(Home.this); success=true; }
+                    catch(Exception e){ success=false; }
+                    boolean ok=success;
+                    runOnUiThread(()->{
+                        checking=false;
+                        if(isDestroyed() || busy)return;
+                        status=ok?"":"Could not reach the relay or laptop. Try Sync now or wait for the hourly check.";
+                        render();
+                    });
+                });
+            }
+            timer.postDelayed(this,Math.max(60000L,Store.remaining(Home.this)));
+        }
+    };
+    protected void onPause(){
+        timer.removeCallbacks(check);
+        super.onPause();
+    }
     protected void onResume(){
         super.onResume();
-        if(Store.prefs(this).contains("pair"))Widget.refresh(this);
+        Store.upgrade(this);
         render();
+        timer.post(check);
+        Context app=getApplicationContext();
+        IO.execute(()->{
+            Store.schedule(app);
+            if(Store.prefs(app).contains("pair"))Widget.refresh(app);
+        });
+    }
+    LinearLayout panel(int color){
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(shape(color));
+        box.setPadding(dp(18),dp(13),dp(18),dp(13));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.setMargins(0,dp(12),0,dp(4));
+        body.addView(box,lp);
+        return box;
+    }
+    void choose(int code){
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),code);
+        } catch(ActivityNotFoundException e){status="Open Android Files to enable file selection.";render();}
+    }
+    public void onBackPressed(){
+        if(settings){settings=false;render();}
+        else super.onBackPressed();
     }
     void render(){
         body.removeAllViews();
-        boolean paired=Store.prefs(this).contains("pair");
-        label(body,"DueMate",34,INK,true);
-        label(body,Store.stamp(this),14,MUTED,false);
-        if(!paired) label(body,"Copy DueMate-pair.json and DueMate-update.bin from your laptop by USB. Choose the pairing file first, then import the update.",16,INK,false);
-        LinearLayout actions=row();
-        if(paired && Store.wifi(this))button(actions,"Sync now",true,()->sync(null));
-        button(actions,paired?"Pair again":"Choose pairing file",!paired,()->{
-            if(!busy)startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),7);
-        });
-        if(paired)button(row(),"Import USB update",false,()->{
-            if(!busy)startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),8);
-        });
+        SharedPreferences prefs=Store.prefs(this);
+        boolean paired=prefs.contains("pair");
+        LinearLayout header=row();
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand=label(header,"DueMate",28,INK,true);
+        brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        if(paired){
+            TextView link=label(header,settings?"Close":"Settings",15,GREEN,true);
+            link.setGravity(Gravity.CENTER);
+            link.setMinimumHeight(dp(48));
+            link.setOnClickListener(v->{settings=!settings;render();scroll.scrollTo(0,0);});
+        }
         if(!status.isEmpty())label(body,status,14,MUTED,false);
-        if(!paired)return;
+        if(!paired){
+            LinearLayout intro=panel(INK);
+            label(intro,"GET STARTED",12,0xff80eed0,true);
+            label(intro,"Connect your laptop",23,Color.WHITE,true);
+            label(intro,"Choose DueMate-pair.json once to sync your deadlines. Keep this file private.",16,0xffcee5e4,false);
+            button(row(),"Choose pairing file",true,()->choose(7));
+            return;
+        }
+        if(settings){
+            label(body,"Sync & reminders",22,INK,true);
+            label(body,Store.stamp(this),14,MUTED,false);
+            button(row(),"Pair again",false,()->choose(7));
+            button(row(),"Import encrypted backup",false,()->choose(8));
         LinearLayout tools=row();
         if(!getSystemService(NotificationManager.class).areNotificationsEnabled())
             button(tools,"Enable reminders",false,()->{
@@ -84,28 +146,49 @@ public class Home extends Activity {
         AppWidgetManager wm=AppWidgetManager.getInstance(this);
         if(wm.isRequestPinAppWidgetSupported())
             button(tools,"Add widget",false,()->wm.requestPinAppWidget(new ComponentName(this,Widget.class),null,null));
+            label(body,"DueMate 1.8.3  \u00b7  Hourly sync",13,MUTED,false);
+            return;
+        }
         long now=System.currentTimeMillis();
         List<Store.Item> all=Store.items(this);
+        int[] counts=new int[3];
+        Store.Item next=null;
+        for(Store.Item item:all){
+            int kind=item.done?2:item.at<=now?1:0;
+            counts[kind]++;
+            if(kind==0 && next==null)next=item;
+        }
+        boolean ready=prefs.contains("data");
+        LinearLayout summary=panel(INK);
+        label(summary,next==null?"OVERVIEW":"NEXT DEADLINE",12,0xff80eed0,true).setLetterSpacing(0.12f);
+        label(summary,next!=null?next.relative(now):!ready?"Waiting for sync":counts[1]>0?counts[1]+" overdue":"All caught up",29,Color.WHITE,true);
+        label(summary,next!=null?next.date():!ready?"Your assignments will appear here.":"No upcoming deadlines",15,0xffcee5e4,false);
+        LinearLayout info=row();
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        TextView stamp=label(info,Store.stamp(this),13,MUTED,false);
+        stamp.setLayoutParams(new LinearLayout.LayoutParams(0,-2,2));
+        if(Store.wifi(this))button(info,busy||checking?"Syncing...":"Sync now",false,()->{
+            if(!checking && !busy)sync(null);
+            else {status="Checking for updates...";render();}
+        });
+        if(prefs.getBoolean("jobError",false))
+            label(body,"Background sync paused. Open DueMate to refresh.",14,RED,false);
         LinearLayout filters=row();
         String[] names={"Upcoming","Late","Done"};
         for(int i=0;i<3;i++){
             final int index=i;
-            button(filters,names[i],tab==i,()->{tab=index;render();});
+            button(filters,names[i]+"  "+counts[i],tab==i,()->{tab=index;render();});
         }
         if(tab!=0)Collections.reverse(all);
-        int count=0;
         for(Store.Item item:all){
             if((item.done?2:item.at<=now?1:0)!=tab)continue;
-            count++;
-            LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(shape(Color.WHITE));card.setPadding(dp(16),dp(10),dp(16),dp(10));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.topMargin=dp(10);body.addView(card,lp);
-            label(card,item.done?"Submitted":item.relative(now),14,tab==1?RED:GREEN,true);
-            label(card,item.title,19,INK,true);
-            if(!item.subject.isEmpty())label(card,item.subject,14,MUTED,false);
-            label(card,item.date(),14,MUTED,false);
+            LinearLayout card=panel(Color.WHITE);
+            label(card,(item.done?"Submitted":tab==1?"Overdue":"Due")+"  \u00b7  "+item.date(),13,tab==1?RED:GREEN,true);
+            label(card,item.title,18,INK,true).setLineSpacing(dp(2),1f);
+            if(!item.subject.isEmpty())label(card,item.subject,13,MUTED,false);
         }
-        if(count==0)label(body,"No assignments in this list.",16,MUTED,false);
+        if(ready && counts[tab]==0)
+            label(panel(Color.WHITE),new String[]{"No upcoming assignments","No overdue assignments","No submissions yet"}[tab],16,MUTED,false);
     }
     protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
@@ -115,7 +198,7 @@ public class Home extends Activity {
     void sync(Uri uri){load(uri,false);}
     void load(Uri uri,boolean usb){
         if(busy)return;
-        busy=true;status="Connecting to laptop…";render();
+        busy=true;status="Checking for updates…";render();
         IO.execute(()->{
             String message;
             boolean paired=false;
@@ -132,8 +215,8 @@ public class Home extends Activity {
                     message=paired?"Paired. Remove the pairing file from Downloads.":"Latest available snapshot loaded.";
                 }
             }catch(Exception e){
-                message=paired?"Paired. Import DueMate-update.bin and remove the pairing file from Downloads.":
-                    "Sync unavailable. Check your file, Wi-Fi and laptop sharing window.";
+                message=paired?"Paired. Remove the pairing file from Downloads. Check Wi-Fi or import a backup.":
+                    "Check your connection or pairing file.";
             }
             String result=message;
             runOnUiThread(()->{busy=false;status=result;if(!isDestroyed())render();});

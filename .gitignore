@@ -49,3 +49,10 @@
 !/.github/ISSUE_TEMPLATE/
 !/.github/ISSUE_TEMPLATE/bug.md
 !/.github/ISSUE_TEMPLATE/feature.md
+
+!/mobile/Agenda.java
+!/mobile/res/layout/agenda_row.xml
+!/mobile/res/drawable/date_tile.xml
+!/mobile/res/drawable/date_urgent.xml
+!/mobile/res/drawable/counter.xml
+!/mobile/res/drawable/brand_mark.xml

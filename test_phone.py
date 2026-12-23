@@ -21,6 +21,21 @@ class TransferTests(unittest.TestCase):
         self.config = {"host": "192.168.1.5", "key": base64.b64encode(self.key).decode()}
         self.data = parse_capture(sample())
 
+    def test_widget_time_label(self):
+        from xml.etree import ElementTree
+        layout = ElementTree.parse("mobile/res/layout/agenda_row.xml")
+        self.assertIsNone(layout.find(".//Chronometer"))
+        ids = [v.get("{http://schemas.android.com/apk/res/android}id") for v in layout.iter("TextView")]
+        self.assertIn("@+id/time_left", ids)
+
+    def test_android_job_permissions(self):
+        from xml.etree import ElementTree
+        manifest = ElementTree.parse("mobile/AndroidManifest.xml")
+        permissions = {entry.attrib["{http://schemas.android.com/apk/res/android}name"]
+                       for entry in manifest.findall("uses-permission")}
+        for name in ("INTERNET", "ACCESS_NETWORK_STATE", "RECEIVE_BOOT_COMPLETED"):
+            self.assertIn("android.permission." + name, permissions)
+
     def test_minimal_payload(self):
         content = phone.snapshot(self.data)
         self.assertEqual(len(content["items"]), 4)
@@ -59,7 +74,10 @@ class Probe {
         byte[] msg=Base64.getDecoder().decode(args[1]);
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,msg,0,12));
-        System.out.print(Crypto.open(c,msg));
+        if(args.length==3){
+            System.out.println(Crypto.topic(key));
+            System.out.print(Crypto.unpack(c,msg));
+        }else System.out.print(Crypto.open(c,msg));
     }
 }
 """
@@ -70,6 +88,23 @@ class Probe {
             payload = base64.b64encode(phone.encrypt(self.config,self.data)).decode()
             result = subprocess.check_output(["java","-cp",d,"app.duemate.local.Probe",self.config["key"],payload])
             self.assertEqual(json.loads(result),phone.snapshot(self.data))
+
+            messages = list(phone.relay_messages(self.config, self.data))
+            payload = "".join(part.split(":")[1] for _,part in reversed(messages))
+            result = subprocess.check_output(["java","-cp",d,"app.duemate.local.Probe",self.config["key"],payload,"relay"])
+            topic, data = result.splitlines()
+            self.assertEqual(topic.decode(), messages[-1][0])
+            self.assertEqual(json.loads(data), phone.snapshot(self.data))
+
+    def test_multipart_relay(self):
+        import gzip
+        self.data["upcoming"][0]["title"] = os.urandom(6000).hex()
+        parts = list(phone.relay_messages(self.config,self.data))
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(message)<4096 for _,message in parts))
+        body = base64.b64decode("".join(message.split(":")[1] for _,message in reversed(parts)))
+        raw = AESGCM(self.key).decrypt(body[:12],body[12:],b"DueMate/relay-gzip/1")
+        self.assertEqual(json.loads(gzip.decompress(raw)), phone.snapshot(self.data))
 
     def test_local_endpoint(self):
         import threading
@@ -88,6 +123,12 @@ class Probe {
                         self.assertEqual(response.read(), server.payload)
                     connection.close()
                     thread.join(timeout=5)
+
+    def test_selected_network(self):
+        with patch.object(phone, "profile", return_value={"name":"Home","category":"Public"}):
+            self.assertFalse(phone.trusted(self.config))
+            self.assertFalse(phone.trusted(dict(self.config, network="Away")))
+            self.assertTrue(phone.trusted(dict(self.config, network="Home")))
 
     def test_public_network_only_exports_file(self):
         from types import SimpleNamespace

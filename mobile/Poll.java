@@ -5,7 +5,7 @@ import android.app.job.*;
 public class Poll extends JobService {
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
-            try { Store.sync(this,null); }
+            try { Store.automatic(this); }
             catch(Exception ignored) { /* Keep cached deadlines while the laptop is offline. */ }
             jobFinished(params,false);
         }).start();

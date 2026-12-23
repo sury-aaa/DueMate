@@ -1,5 +1,8 @@
 """Opt-in private LAN transport for DueMate. Never serve the project directory."""
 import argparse
+import gzip
+import hmac
+from urllib.request import Request, urlopen
 import base64
 import ipaddress
 import json
@@ -52,6 +55,10 @@ def encrypt(config, data):
 
 
 class Endpoint(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(5)
+        super().setup()
+
     def log_message(self, *args):
         pass
 
@@ -80,14 +87,39 @@ class Server(HTTPServer):
         logging.warning("Phone request interrupted")
 
 
+def profile(host):
+    command = ("$ErrorActionPreference='Stop';"
+               "$ip=Get-NetIPAddress -AddressFamily IPv4 -IPAddress '" +
+               str(ipaddress.IPv4Address(host)) +
+               "'; $n=Get-NetConnectionProfile -InterfaceIndex $ip.InterfaceIndex;"
+               "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+               "@{name=$n.Name;category=[string]$n.NetworkCategory}|ConvertTo-Json -Compress")
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-Command", command],
+                            capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
+    return None if result.returncode else json.loads(result.stdout)
+
+
+def trusted(config):
+    network = profile(config["host"])
+    if not network:
+        return False
+    if config.get("network"):
+        return network["name"] == config["network"]
+    return network["category"] == "Private"
+
+
 def serve(config):
     if not config.get("wifi") or not private(config["host"]):
         raise ValueError("Private address required")
     with Server((config["host"], PORT), Endpoint) as server:
         server.timeout = 5
-        until = time.monotonic() + 3600
+        check_at = 0
         previous = None
-        while time.monotonic() < until and CONFIG.exists():
+        while CONFIG.exists():
+            if time.monotonic() >= check_at:
+                if not trusted(config):
+                    break
+                check_at = time.monotonic() + 120
             if json.loads(CONFIG.read_text()) != config:
                 break
             if not OUTPUT.with_name("assignments.rollback").exists():
@@ -100,31 +132,63 @@ def serve(config):
                 time.sleep(1)
 
 
+def relay_topic(key):
+    return "dm-" + hmac.digest(key, b"DueMate/relay/1", "sha256").hex()[:40]
+
+
+def relay_messages(config, data):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key = base64.b64decode(config["key"], validate=True)
+    nonce = os.urandom(12)
+    packed = gzip.compress(json.dumps(snapshot(data)).encode())
+    encrypted = nonce + AESGCM(key).encrypt(nonce, packed, b"DueMate/relay-gzip/1")
+    body = base64.b64encode(encrypted).decode()
+    parts = [body[i:i+3800] for i in range(0, len(body), 3800)]
+    if len(parts) > 64:
+        raise ValueError("Relay snapshot too large")
+    topic = relay_topic(key)
+    for index in reversed(range(len(parts))):
+        suffix = "" if index == 0 else "-" + str(index)
+        yield topic + suffix, f"{len(parts)}:{parts[index]}"
+
+
+def publish_relay(config, data):
+    for topic, message in relay_messages(config, data):
+        request = Request("https://ntfy.sh/" + topic, data=message.encode(),
+                          headers={"Content-Type": "text/plain"})
+        with urlopen(request, timeout=30) as response:
+            if json.loads(response.read(16384)).get("message") != message:
+                raise ValueError("Unexpected relay response")
+
+
 def launch():
     if not CONFIG.exists():
         return
     config = json.loads(CONFIG.read_text())
     snapshot_path = BASE / "DueMate-update.bin"
     with OUTPUT.open(encoding="utf-8") as f:
-        payload = encrypt(config, json.load(f))
+        data = json.load(f)
+        payload = encrypt(config, data)
     temp = snapshot_path.with_suffix(".tmp")
     temp.write_bytes(payload)
     temp.replace(snapshot_path)
+    if config.get("relay"):
+        try:
+            publish_relay(config, data)
+            logging.info("Encrypted relay upload complete")
+        except Exception as exc:
+            logging.warning("Relay failed (%s), retrying next refresh", type(exc).__name__)
     if not config.get("wifi", False):
         print("Encrypted USB update ready.")
         return
-    # Never start sharing if Windows cannot confirm a trusted adapter.
-    command = ("$ip=Get-NetIPAddress -AddressFamily IPv4 -IPAddress '" +
-               str(ipaddress.IPv4Address(config["host"])) +
-               "' -ErrorAction Stop; "
-               "if ((Get-NetConnectionProfile -InterfaceIndex $ip.InterfaceIndex "
-               "-ErrorAction Stop).NetworkCategory -ne 'Private'){exit 1}")
-    check = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
-                            "$ErrorActionPreference='Stop';" + command],
-                           capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
-    if check.returncode:
-        print("USB update ready. Wi-Fi sharing requires a trusted Private network.")
+    if not trusted(config):
+        print("Wi-Fi paused. Check the selected network and adapter address.")
         return
+    try:
+        with socket.create_connection((config["host"], PORT), timeout=1):
+            return
+    except OSError:
+        pass
     if CONFIG.exists():
         subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "serve"],
                          cwd=BASE, creationflags=subprocess.CREATE_NO_WINDOW,
@@ -137,6 +201,8 @@ def main():
     parser.add_argument("mode", choices=["pair", "serve", "publish"])
     parser.add_argument("--host")
     parser.add_argument("--wifi", action="store_true")
+    parser.add_argument("--current-network", action="store_true")
+    parser.add_argument("--relay", action="store_true")
     args = parser.parse_args()
     (BASE / "logs").mkdir(exist_ok=True)
     logging.basicConfig(filename=BASE / "logs/phone.log", level=logging.INFO,
@@ -150,9 +216,17 @@ def main():
         if host not in hosts:
             raise ValueError("Select a private adapter using --host")
         config = dict(host=host, wifi=args.wifi, key=config.get("key") or base64.b64encode(os.urandom(32)).decode())
-        save_json(CONFIG, config)
+        if args.relay:
+            config.update(wifi=True, relay=True)
+        save_json_config = config.copy()
+        if args.current_network:
+            network = profile(host)
+            if not args.wifi or not network or not network["name"]:
+                raise ValueError("Select a connected Wi-Fi network")
+            save_json_config["network"] = network["name"]
+        save_json(CONFIG, save_json_config)
         save_json(PAIR, config)
-        print("Copy DueMate-pair.json privately by USB. Keep the pairing file secret.")
+        print("Existing keys retained. For a new phone, transfer DueMate-pair.json privately.")
     else:
         serve(config)
 

@@ -61,7 +61,7 @@ def collect():
 
     with sync_playwright() as p:
         context = p.chromium.launch_persistent_context(
-            user_data_dir=PROFILE, channel="chrome", headless=False,
+            user_data_dir=PROFILE, channel="chrome", headless=True, viewport=dict(width=1440, height=2400),
         )
         try:
             page = context.pages[0] if context.pages else context.new_page()
