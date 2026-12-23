@@ -1,18 +1,18 @@
 # DueMate
 
-[Android 1.8.3](#build-the-android-app) | [Getting started](#getting-started) | [Privacy](SECURITY.md) | [Contributing](CONTRIBUTING.md) | [MIT license](LICENSE)
+**[Download Android 1.8.3](https://github.com/sury-aaa/DueMate/releases/download/v1.8.3/DueMate-1.8.3.apk)** | [Windows source ZIP](https://github.com/sury-aaa/DueMate/archive/refs/tags/v1.8.3.zip) | [Release notes](https://github.com/sury-aaa/DueMate/releases/tag/v1.8.3) | [Setup](#getting-started) | [Privacy](SECURITY.md)
 
-DueMate turns your Microsoft Teams for Education assignments into a scrollable Android home-screen agenda. Refresh on Windows, transfer an encrypted snapshot and keep the deadlines on your phone when your laptop is off.
+See your Microsoft Teams for Education deadlines on your Android home screen. DueMate reads assignments through Chrome on Windows and sends an encrypted copy to your phone. The phone keeps your agenda and reminders available offline.
 
-![Illustration of the Android dashboard and deadline widget](docs/preview.svg)
+![DueMate dashboard and scrollable widget showing three fictional deadlines, including two due together](docs/preview.svg)
 
-*Earlier design preview with fictional coursework. Version 1.8.3 uses a scrollable agenda. The launcher, font size and available grid space affect the layout.*
+*Illustration of version 1.8.3 with fictional coursework. Widget sizing varies by launcher.*
 
 **Public beta** | Windows 10/11 | Python 3.12 | Google Chrome | Android 8+
 
-- View upcoming, overdue and completed assignments. The scrollable widget lists all upcoming deadlines in order.
-- Keep a local copy and schedule reminders on the phone. New assignments and changes require a fresh Windows capture and transfer.
-- Choose USB, trusted local Wi-Fi or an encrypted ntfy.sh relay across networks. The phone never needs your Teams browser session.
+- Scroll through every captured upcoming assignment, including tasks with the same deadline. Each row shows the date, time and hours or days left.
+- Check upcoming, late and completed work in the app. Amber highlights the last hour before a deadline.
+- Choose [cross-network sync](#cross-network-sync), [local Wi-Fi](#local-wi-fi-fallback) or [offline USB import](#first-use-by-usb). Your Teams session stays on Windows.
 
 DueMate is an independent project. It uses the rendered English Teams interface and is unaffiliated with Microsoft. Only use it where your institution permits automation. Confirm important deadlines in Teams.
 
@@ -29,7 +29,9 @@ flowchart LR
 
 ## Getting started
 
-Download and extract the [current source archive](https://github.com/sury-aaa/DueMate/archive/refs/heads/main.zip). [Build the Android app](#build-the-android-app) for version 1.8.3. Check the version before installing an APK from [Releases](https://github.com/sury-aaa/DueMate/releases). The APK alone cannot retrieve Teams data.
+**New installation.** Extract the [Windows project ZIP](https://github.com/sury-aaa/DueMate/archive/refs/tags/v1.8.3.zip) and install the [signed Android APK](https://github.com/sury-aaa/DueMate/releases/download/v1.8.3/DueMate-1.8.3.apk). The APK needs the Windows collector to get new Teams data. You can verify the APK against [SHA256SUMS.txt](https://github.com/sury-aaa/DueMate/releases/download/v1.8.3/SHA256SUMS.txt).
+
+**Upgrading.** Install the signed APK over the previous project release and open it once. Keep your existing Windows profile and pairing files private when updating the collector. A locally signed Android build needs the same signing key to update in place. If your launcher retains the previous layout, remove and re-add the widget.
 
 Use Windows, Python 3.12, Google Chrome, and an account with access to Teams Assignments. Choose a private folder outside OneDrive or other synced locations. Run these commands from the project directory in PowerShell.
 
@@ -40,6 +42,8 @@ py -3.12 -m venv .venv
 ```
 
 Complete sign-in and any MFA prompts in Chrome. Once Teams loads, press Enter in the terminal to close the browser. DueMate reuses the dedicated Chrome profile on subsequent runs.
+
+Run the first capture with `.\.venv\Scripts\python.exe refresh.py`. After it succeeds, [choose a transfer mode](#android-app-and-widget) and import the pairing file once. To keep receiving new assignments, configure [Windows automation](#automatic-refresh).
 
 ## Refresh assignments
 
@@ -67,6 +71,10 @@ Run `.\.venv\Scripts\python.exe -B -m unittest -v` from the repository root. Use
 
 ## Troubleshooting
 
+- **Old deadlines:** Check the capture timestamp in DueMate and the most recent run in logs/refresh.log. A successful capture and a successful transfer are separate events. With wireless pairing, tap **Sync now** to check without waiting for the hourly job.
+- **No relay update:** Look for a relay upload confirmation in the refresh log. If the laptop cannot reach ntfy.sh, the next scheduled capture retries. Keep your pairing file and relay topic private.
+- **Several local adapters:** Pass --host followed by the laptop's LAN IPv4 address to the pairing command. Use the same pairing mode as before.
+
 - If sign-in expires, run `login.py` again. Use `check_session.py` for a visual check.
 - If Chrome reports a locked profile, close the previous DueMate window before retrying.
 - If tabs are missing, open Assignments manually and check the language and layout. The inspection scripts report text lengths without printing the page contents.
@@ -79,15 +87,28 @@ Git ignores all paths except explicitly reviewed project files. Review any new p
 
 ## Android app and widget
 
-Android 8 or newer. For optional Windows automation, create a Task Scheduler task for your user, select Run only when user is logged on, set At log on with a five-minute delay and repetition every 15 minutes indefinitely, and run run_duemate.bat with the project folder as the working directory. Sleep and unlock do not trigger it. A fresh clone does not install a task. The laptop and Teams must use the same display time zone. The phone displays deadlines in its local zone.
+| Mode | When to use it | What the phone needs |
+| --- | --- | --- |
+| [Relay](#cross-network-sync) | Different Wi-Fi networks or mobile data | Internet access to ntfy.sh |
+| [Local Wi-Fi](#local-wi-fi-fallback) | Both devices on a trusted LAN | Access to the paired laptop |
+| [USB](#first-use-by-usb) | Offline transfer | A fresh encrypted file for each update |
+
+After a successful capture, follow **one** setup below. Copy only the private DueMate-pair.json to the phone for wireless pairing. Tap **Choose pairing file** or **Settings > Pair again**, select the file, then remove it from shared storage. Never publish or share the file. It contains your decryption key.
+
+Open **Settings** to enable reminders or add the widget. You can also long-press the home screen and choose **Widgets > DueMate**. The resizable 4 x 3 agenda shows upcoming work in deadline order. Scroll for more or tap a row to open the app. The time left updates when the widget refreshes. Under one hour it reads **&lt;1h left**. Home-screen widgets may expose titles to others.
+
+### Automatic refresh
+
+For unattended capture, create a Windows Task Scheduler task for your user. Choose **Run only when user is logged on**. Use an **At log on** trigger with a five-minute delay and repeat every 15 minutes indefinitely. Run run_duemate.bat with the project folder as the working directory. A fresh clone does not install a task. Keep Windows awake and signed in to Teams. The laptop and Teams should use the same display time zone. The phone displays deadlines in its local zone.
+
+DueMate requests hourly Android sync. Opening the app checks when due. Sync now bypasses the interval. Android can defer background jobs. The last successful snapshot remains available offline. The phone schedules inexact local reminders at 24 hours, 6 hours, 1 hour, 15 minutes and the deadline. Android can delay alarms. Only the most recent threshold within an hour is eligible for a catch-up reminder. Widget updates can lag when Android delays alarms. Check Teams for important deadlines.
 
 ### First use by USB
 
 1. Run a successful refresh first. On a new installation, run the two commands below once from the project directory to create the private pairing file and encrypted update. After pairing, every successful full refresh rebuilds DueMate-update.bin.
-2. Copy DueMate.apk, DueMate-pair.json and DueMate-update.bin directly to your phone by USB. Keep the pairing file secret. It contains a key sufficient to decrypt updates. Never send these files through a public link.
-3. Install the APK from your file manager. If Android requires permission to install from that app, allow it only for this installation. Open DueMate, select Choose pairing file and select DueMate-pair.json. Select Import USB update and open DueMate-update.bin. Remove the pairing file from the phone's shared storage after import.
-4. Select Enable reminders if offered. Use Add widget or long press on your home screen and select Widgets, then DueMate. The resizable 4 by 3 widget lists all upcoming assignments, earliest first. Each row shows the due time and the days and hours left, refreshed with the widget. Scroll to see more or tap a row to open DueMate. It may expose assignment titles to anyone who can see the screen.
-5. For USB-only use, transfer and import only the new .bin after each refresh. Check the sync timestamp. The app marks data older than 24 hours as stale.
+2. Copy DueMate-pair.json and DueMate-update.bin directly to your phone by USB. Keep the pairing file secret. It contains a key sufficient to decrypt updates. Never send these files through a public link.
+3. Install the APK from your file manager. If Android requires permission to install from that app, allow it only for this installation. Open DueMate, select Choose pairing file and select DueMate-pair.json. Select **Settings > Import encrypted backup** and open DueMate-update.bin. Remove the pairing file from the phone's shared storage after import.
+4. For USB-only use, transfer and import only the new .bin after each refresh. Check the sync timestamp. The app marks data older than 24 hours as stale.
 
 ~~~powershell
 .\.venv\Scripts\python.exe -B phone_sync.py pair
@@ -105,13 +126,13 @@ Install the signed APK over your current app and open it once. Existing pairings
 
 New phones need the resulting private pairing file once. To disable relay use, pair again without --relay and import that file on the phone.
 
-Every successful scheduled capture sends a compressed AES-GCM encrypted snapshot over HTTPS to ntfy.sh. The topic derives from the pairing key using HMAC-SHA256. The service sees IP addresses, topic, size and timing. Anyone with the topic can read ciphertext or disrupt delivery. The key stays on paired devices. Cached messages can expire and service limits apply. The phone keeps its last valid copy and tries the local address if the relay fails. Background checks can use mobile data. The laptop must be awake and signed in to Teams for new captures.
+With relay enabled, every successful full refresh sends a compressed AES-GCM encrypted snapshot over HTTPS to ntfy.sh. The topic derives from the pairing key using HMAC-SHA256. The service sees IP addresses, topic, size and timing. Anyone with the topic can read ciphertext or disrupt delivery. The key stays on paired devices. Cached messages can expire and service limits apply. The phone keeps its last valid copy and tries the local address if the relay fails. Background checks can use mobile data. The laptop must be awake and signed in to Teams for new captures.
 
 ### Local Wi-Fi fallback
 
 Install the signed update over your existing installation and open DueMate. Upgrading a legacy pairing enables network polling once. For a new phone transfer the pairing file privately once. To return to offline use, run the USB pairing commands and import that pairing file again.
 
-Run Pair phone.bat on a Private Windows network. To explicitly select the current network even when Windows labels it Public, use these commands on a trusted LAN only.
+For LAN-only pairing, run Pair phone.bat on a Private Windows network. This replaces the relay setting on Windows. Import the new pairing file to match the phone. To explicitly select the current network even when Windows labels it Public, use these commands on a trusted LAN only.
 
 ~~~powershell
 .\.venv\Scripts\python.exe -B phone_sync.py pair --wifi --current-network
@@ -119,8 +140,6 @@ Run Pair phone.bat on a Private Windows network. To explicitly select the curren
 ~~~
 
 The laptop serves only the AES-GCM encrypted snapshot on TCP 43821 at the paired local address. Local devices may retrieve ciphertext. Network names can be duplicated. The server rechecks the profile every two minutes and reloads changed snapshots. Keep the laptop awake and use the same Wi-Fi. Reserve its IPv4 address in your router. If the address changes, repeat pairing with the new address. No port forwarding is needed.
-
-DueMate requests hourly Android sync. Opening the app checks when due. Sync now bypasses the interval. Android can defer background jobs. The last successful snapshot remains available offline. The phone schedules inexact local reminders at 24 hours, 6 hours, 1 hour, 15 minutes and the deadline. Android can delay alarms. Only the most recent threshold within an hour is eligible for a catch-up reminder. Widget updates can lag when Android delays alarms. Check Teams for important deadlines.
 
 ### Build the Android app
 
